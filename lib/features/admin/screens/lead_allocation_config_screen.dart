@@ -18,7 +18,11 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
 
   // Target role can be: 'Telecaller', 'Sales', or 'NONE'
   String _targetRole = 'Telecaller';
+  // Role being planned/configured when _targetRole == 'NONE': 'Sales' or 'Telecaller'
+  String _planningRole = 'Sales';
   bool _isUpdatingRole = false;
+
+  String get _effectiveRole => _targetRole == 'NONE' ? _planningRole : _targetRole;
 
   // Dynamic campaigns & connections fetched directly from DB
   List<Map<String, dynamic>> _campaigns = [];
@@ -120,8 +124,10 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
       setState(() {
         if (rawTargetRole.toLowerCase() == 'sales') {
           _targetRole = 'Sales';
+          _planningRole = 'Sales';
         } else if (rawTargetRole.toLowerCase() == 'telecaller') {
           _targetRole = 'Telecaller';
+          _planningRole = 'Telecaller';
         } else {
           _targetRole = 'NONE';
         }
@@ -171,6 +177,9 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
 
       setState(() {
         _targetRole = newRole;
+        if (newRole != 'NONE') {
+          _planningRole = newRole;
+        }
         _isUpdatingRole = false;
       });
 
@@ -837,11 +846,15 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
                                   _buildHeader(isDark, isMobile),
                                   SizedBox(height: isMobile ? 16 : 20),
                                   _buildDualRoleTogglesCard(isDark, isMobile),
+                                  if (_targetRole == 'NONE') ...[
+                                    SizedBox(height: isMobile ? 12 : 16),
+                                    _buildManualAllocationPlanningBanner(isDark, isMobile),
+                                  ],
                                   SizedBox(height: isMobile ? 16 : 24),
-                                  if (_targetRole == 'Sales') ...[
+                                  if (_effectiveRole == 'Sales') ...[
                                     _buildSalespersonSectionHeader(isDark, isMobile),
                                     SizedBox(height: isMobile ? 8 : 12),
-                                  ] else if (_targetRole == 'Telecaller') ...[
+                                  ] else if (_effectiveRole == 'Telecaller') ...[
                                     _buildTelecallerSectionHeader(isDark, isMobile),
                                     SizedBox(height: isMobile ? 8 : 12),
                                   ],
@@ -849,7 +862,7 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
                               ),
                             ),
                           ),
-                          if (_targetRole == 'Sales') ...[
+                          if (_effectiveRole == 'Sales') ...[
                             SliverPersistentHeader(
                               pinned: true,
                               delegate: _StickyPoolHeaderDelegate(
@@ -883,7 +896,7 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
                                 ),
                               ),
                             ),
-                          ] else if (_targetRole == 'Telecaller') ...[
+                          ] else if (_effectiveRole == 'Telecaller') ...[
                             SliverPersistentHeader(
                               pinned: true,
                               delegate: _StickyPoolHeaderDelegate(
@@ -917,18 +930,7 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
                                 ),
                               ),
                             ),
-                          ] else
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  isMobile ? 16 : 24,
-                                  16,
-                                  isMobile ? 16 : 24,
-                                  48,
-                                ),
-                                child: _buildBothOffView(isDark),
-                              ),
-                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1008,6 +1010,14 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
     );
   }
 
+  void _openQueue() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.push('/admin/lead-allocation');
+    }
+  }
+
   // -------------------------------------------------------------
   // 1. DUAL ROLE TOGGLES CARD
   // -------------------------------------------------------------
@@ -1080,7 +1090,8 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
             builder: (context, constraints) {
               final toggle1 = _buildToggleItem(
                 title: 'Telecaller',
-                subtitle: 'Campaign leads route to Telecallers first',
+                subtitle: 'Campaign leads route to telecallers first',
+                flowHint: 'Campaign  ›  Telecaller  ›  Sales',
                 icon: Icons.headset_mic_outlined,
                 isOn: isTelecallerOn,
                 activeColor: const Color(0xFF3B82F6),
@@ -1090,7 +1101,8 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
 
               final toggle2 = _buildToggleItem(
                 title: 'Salesperson',
-                subtitle: 'Direct allocation to Sales by property category',
+                subtitle: 'Direct allocation to sales by property category',
+                flowHint: 'Campaign  ›  Category  ›  Salesperson',
                 icon: Icons.badge_outlined,
                 isOn: isSalespersonOn,
                 activeColor: const Color(0xFF10B981),
@@ -1123,19 +1135,19 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             decoration: BoxDecoration(
               color: isBothOff
-                  ? const Color(0xFFF59E0B).withValues(alpha: 0.1)
+                  ? (isDark ? const Color(0xFF78350F).withValues(alpha: 0.15) : const Color(0xFFFFFBEB))
                   : (isTelecallerOn ? const Color(0xFF3B82F6) : const Color(0xFF10B981)).withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: isBothOff
-                    ? const Color(0xFFF59E0B).withValues(alpha: 0.3)
+                    ? const Color(0xFFFDE68A)
                     : (isTelecallerOn ? const Color(0xFF3B82F6) : const Color(0xFF10B981)).withValues(alpha: 0.25),
               ),
             ),
             child: Row(
               children: [
                 Icon(
-                  isBothOff ? Icons.pause_circle_outline : Icons.info_outline,
+                  isBothOff ? Icons.info_outline : Icons.info_outline,
                   size: 18,
                   color: isBothOff
                       ? const Color(0xFFD97706)
@@ -1145,7 +1157,7 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
                 Expanded(
                   child: Text(
                     isBothOff
-                        ? 'Allocation is currently OFF. Incoming leads will be kept in waiting queue until Telecaller or Salesperson allocation is turned ON.'
+                        ? 'Routing is OFF. New campaign leads wait in the allocation queue. You can still drag & drop people below to plan the allocation.'
                         : (isTelecallerOn
                             ? 'Telecaller mode is ON. Incoming campaign leads route to assigned Telecallers in round-robin order.'
                             : 'Salesperson mode is ON. Leads route directly to Salespersons based on Campaign & Property Category (Residential, Commercial, Land & Plot, Industrial).'),
@@ -1160,6 +1172,25 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
                     ),
                   ),
                 ),
+                if (isBothOff) ...[
+                  const SizedBox(width: 12),
+                  InkWell(
+                    onTap: _openQueue,
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      child: Text(
+                        'Open queue',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1171,6 +1202,7 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
   Widget _buildToggleItem({
     required String title,
     required String subtitle,
+    String? flowHint,
     required IconData icon,
     required bool isOn,
     required Color activeColor,
@@ -1244,6 +1276,17 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
                       color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
                     ),
                   ),
+                  if (flowHint != null && flowHint.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      flowHint,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: isDark ? Colors.grey.shade500 : Colors.grey.shade500,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1259,74 +1302,215 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
   }
 
   // -------------------------------------------------------------
-  // 2. BOTH OFF STATE
+  // 2. MANUAL ALLOCATION PLANNING BANNER (WHEN BOTH TOGGLES ARE OFF)
   // -------------------------------------------------------------
-  Widget _buildBothOffView(bool isDark) {
+  Widget _buildManualAllocationPlanningBanner(bool isDark, bool isMobile) {
+    final isSales = _planningRole == 'Sales';
+    final roleName = isSales ? 'Salesperson' : 'Telecaller';
+    final activeBtnColor = isSales ? const Color(0xFF0F766E) : const Color(0xFF2563EB);
+
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 14 : 18,
+        vertical: isMobile ? 14 : 16,
+      ),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: isDark ? const Color(0xFF78350F).withValues(alpha: 0.22) : const Color(0xFFFEF3C7),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+          color: isDark ? const Color(0xFF92400E) : const Color(0xFFFDE68A),
+          width: 1.2,
         ),
       ),
-      child: Center(
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.pause_circle_filled, size: 52, color: Color(0xFFF59E0B)),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Lead Allocation is Paused',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Text(
-                'Both Telecaller and Salesperson allocations are turned OFF. Incoming marketing campaign leads will wait in the queue without being automatically routed.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: isDark ? Colors.grey.shade400 : Colors.grey.shade600),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              alignment: WrapAlignment.center,
+      child: isMobile
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF3B82F6),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  icon: const Icon(Icons.headset_mic_outlined, size: 18),
-                  label: const Text('Enable Telecaller Mode'),
-                  onPressed: () => _handleToggleRole('Telecaller'),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.18),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.pan_tool_outlined, size: 20, color: Color(0xFFD97706)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Routing is off - manual allocation',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Drag & drop still works. Plan the ${isSales ? 'salesperson' : 'telecaller'} allocation now — leads stay in the queue until you turn on Salesperson or Telecaller above.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark ? Colors.amber.shade200 : const Color(0xFFB45309),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    _buildPlanningRoleSelector(isDark),
+                    const Spacer(),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: activeBtnColor,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        elevation: 0,
+                      ),
+                      onPressed: () => _handleToggleRole(_planningRole),
+                      child: Text(
+                        'Turn on $roleName',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.2),
+                    shape: BoxShape.circle,
                   ),
-                  icon: const Icon(Icons.badge_outlined, size: 18),
-                  label: const Text('Enable Salesperson Mode'),
-                  onPressed: () => _handleToggleRole('Sales'),
+                  child: const Icon(Icons.pan_tool_outlined, size: 20, color: Color(0xFFD97706)),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Routing is off - manual allocation',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Drag & drop still works. Plan the ${isSales ? 'salesperson' : 'telecaller'} allocation now — leads stay in the queue until you turn on Salesperson or Telecaller above.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? Colors.amber.shade200 : const Color(0xFFB45309),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                _buildPlanningRoleSelector(isDark),
+                const SizedBox(width: 12),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: activeBtnColor,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    elevation: 0,
+                  ),
+                  onPressed: () => _handleToggleRole(_planningRole),
+                  child: Text(
+                    'Turn on $roleName',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
-          ],
+    );
+  }
+
+  Widget _buildPlanningRoleSelector(bool isDark) {
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isDark ? const Color(0xFF92400E) : const Color(0xFFFDE68A),
+        ),
+      ),
+      padding: const EdgeInsets.all(3),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildRoleTabPill(
+            label: 'Salesperson',
+            isSelected: _planningRole == 'Sales',
+            isDark: isDark,
+            onTap: () {
+              if (_planningRole != 'Sales') {
+                setState(() {
+                  _planningRole = 'Sales';
+                });
+              }
+            },
+          ),
+          _buildRoleTabPill(
+            label: 'Telecaller',
+            isSelected: _planningRole == 'Telecaller',
+            isDark: isDark,
+            onTap: () {
+              if (_planningRole != 'Telecaller') {
+                setState(() {
+                  _planningRole = 'Telecaller';
+                });
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoleTabPill({
+    required String label,
+    required bool isSelected,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? (isDark ? const Color(0xFF92400E) : const Color(0xFFFEF08A))
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            color: isSelected
+                ? (isDark ? Colors.amber.shade100 : const Color(0xFF92400E))
+                : (isDark ? Colors.grey.shade400 : Colors.grey.shade700),
+          ),
         ),
       ),
     );
@@ -1336,6 +1520,10 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
   // 3. SALESPERSON ALLOCATION VIEW & COMPONENTS
   // -------------------------------------------------------------
   Widget _buildSalespersonSectionHeader(bool isDark, bool isMobile) {
+    final totalAssignments = _categoryAllocations
+        .where((a) => a['role']?.toString().toUpperCase() == 'SALES')
+        .length;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1357,17 +1545,38 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
           ),
         ),
         const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: const Color(0xFF10B981).withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xFF10B981), width: 1),
-          ),
-          child: Text(
-            '${_salespersons.length} Salespersons',
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF10B981)),
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '${_salespersons.length} Salespersons',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+              ),
+            ),
+            Text('•', style: TextStyle(color: isDark ? Colors.grey.shade600 : Colors.grey.shade400)),
+            Text(
+              '$totalAssignments assignments',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+              ),
+            ),
+            if (totalAssignments > 0) ...[
+              Text('•', style: TextStyle(color: isDark ? Colors.grey.shade600 : Colors.grey.shade400)),
+              const Text(
+                '✓ Full coverage',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF10B981),
+                ),
+              ),
+            ],
+          ],
         ),
       ],
     );
@@ -1426,6 +1635,10 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
   // 4. TELECALLER ALLOCATION VIEW & COMPONENTS
   // -------------------------------------------------------------
   Widget _buildTelecallerSectionHeader(bool isDark, bool isMobile) {
+    final totalAssignments = _categoryAllocations
+        .where((a) => a['role']?.toString().toUpperCase() == 'TELECALLER')
+        .length;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1447,17 +1660,38 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
           ),
         ),
         const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: const Color(0xFF3B82F6).withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xFF3B82F6), width: 1),
-          ),
-          child: Text(
-            '${_telecallers.length} Telecallers',
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF3B82F6)),
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '${_telecallers.length} Telecallers',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+              ),
+            ),
+            Text('•', style: TextStyle(color: isDark ? Colors.grey.shade600 : Colors.grey.shade400)),
+            Text(
+              '$totalAssignments assignments',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+              ),
+            ),
+            if (totalAssignments > 0) ...[
+              Text('•', style: TextStyle(color: isDark ? Colors.grey.shade600 : Colors.grey.shade400)),
+              const Text(
+                '✓ Active coverage',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF3B82F6),
+                ),
+              ),
+            ],
+          ],
         ),
       ],
     );
@@ -1867,22 +2101,27 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
   }) {
     final userId = user['id']?.toString() ?? '';
     final isSales = role == 'Sales';
+    final bool isEngineActive = _targetRole.toUpperCase() == role.toUpperCase();
 
-    final effectiveColor = (!isSales || isAllocEnabled)
+    final effectiveColor = (isEngineActive && (!isSales || isAllocEnabled))
         ? accentColor
         : (isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8));
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: (!isSales || isAllocEnabled)
-            ? accentColor.withValues(alpha: isDark ? 0.15 : 0.08)
-            : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
+        color: isEngineActive
+            ? ((!isSales || isAllocEnabled)
+                ? accentColor.withValues(alpha: isDark ? 0.15 : 0.08)
+                : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)))
+            : (isDark ? const Color(0xFF1E293B) : Colors.white),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: (!isSales || isAllocEnabled)
-              ? accentColor.withValues(alpha: 0.35)
-              : (isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1)),
+          color: isEngineActive
+              ? ((!isSales || isAllocEnabled)
+                  ? accentColor.withValues(alpha: 0.35)
+                  : (isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1)))
+              : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
           width: 1.2,
         ),
       ),
@@ -1891,7 +2130,9 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
         children: [
           CircleAvatar(
             radius: 11,
-            backgroundColor: effectiveColor,
+            backgroundColor: isEngineActive
+                ? effectiveColor
+                : (isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8)),
             child: Text(
               name.isNotEmpty ? name[0].toUpperCase() : 'U',
               style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
@@ -1903,123 +2144,169 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: (!isSales || isAllocEnabled)
-                  ? (isDark ? Colors.white : const Color(0xFF0F172A))
-                  : (isDark ? Colors.grey.shade400 : Colors.grey.shade600),
+              color: isEngineActive
+                  ? ((!isSales || isAllocEnabled)
+                      ? (isDark ? Colors.white : const Color(0xFF0F172A))
+                      : (isDark ? Colors.grey.shade400 : Colors.grey.shade600))
+                  : (isDark ? Colors.white : const Color(0xFF0F172A)),
             ),
           ),
-          if (!isSales) ...[
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: effectiveColor.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '$workload leads',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: effectiveColor),
-              ),
-            ),
-          ],
-          if (isSales) ...[
+          if (!isEngineActive) ...[
             const SizedBox(width: 6),
             Builder(
               builder: (_) {
-                final liveStatus = (user['status'] ?? 'ACTIVE').toString().toUpperCase();
-                final isOnline = liveStatus == 'ACTIVE' && isAllocEnabled;
-                final isLoggedOut = liveStatus == 'LOGGED_OUT';
-                final isOnBreak = liveStatus == 'BREAK';
-                final statusLabel = isOnline
-                    ? 'Online'
-                    : (isLoggedOut ? 'Logged Out' : (isOnBreak ? 'Break' : 'Paused'));
-                final statusColor = isOnline
-                    ? const Color(0xFF10B981)
-                    : (isLoggedOut
-                        ? const Color(0xFFF59E0B)
-                        : (isOnBreak ? const Color(0xFF3B82F6) : const Color(0xFF64748B)));
+                final userAllocationsCount = _categoryAllocations.where((a) {
+                  return (a['user_id']?.toString() == userId) &&
+                      (a['role']?.toString().toUpperCase() == role.toUpperCase());
+                }).length;
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                    color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        statusLabel,
-                        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: statusColor),
-                      ),
-                    ],
+                  child: Text(
+                    '$userAllocationsCount allocated',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    ),
                   ),
                 );
               },
             ),
             const SizedBox(width: 8),
-            // Individual ON/OFF Toggle switch next to Salesperson's name
+            // Disabled Switch while engine is OFF
             Tooltip(
-              message: isAllocEnabled
-                  ? 'Admin Allocation ON (Click to pause $name)'
-                  : 'Admin Allocation OFF (Click to enable $name)',
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    isAllocEnabled ? 'ON' : 'OFF',
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.bold,
-                      color: isAllocEnabled
-                          ? (isDark ? const Color(0xFF34D399) : const Color(0xFF059669))
-                          : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-                    ),
+              message: 'Lead Allocation Engine is OFF. Enable $role engine above to control toggles.',
+              child: SizedBox(
+                height: 20,
+                width: 32,
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: Switch(
+                    value: false,
+                    inactiveThumbColor: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                    inactiveTrackColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onChanged: null,
                   ),
-                  const SizedBox(width: 4),
-                  if (isPending)
-                    const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  else
-                    SizedBox(
-                      height: 20,
-                      width: 32,
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: Switch(
-                          value: isAllocEnabled,
-                          activeThumbColor: const Color(0xFF10B981),
-                          activeTrackColor: const Color(0xFFA7F3D0),
-                          inactiveThumbColor: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
-                          inactiveTrackColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          onChanged: (val) {
-                            _toggleSalespersonAvailability(userId, name, val);
-                          },
-                        ),
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
+          ] else ...[
+            if (!isSales) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: effectiveColor.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$workload leads',
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: effectiveColor),
+                ),
+              ),
+            ],
+            if (isSales) ...[
+              const SizedBox(width: 6),
+              Builder(
+                builder: (_) {
+                  final liveStatus = (user['status'] ?? 'ACTIVE').toString().toUpperCase();
+                  final isOnline = liveStatus == 'ACTIVE' && isAllocEnabled;
+                  final isLoggedOut = liveStatus == 'LOGGED_OUT';
+                  final isOnBreak = liveStatus == 'BREAK';
+                  final statusLabel = isOnline
+                      ? 'Online'
+                      : (isLoggedOut ? 'Logged Out' : (isOnBreak ? 'Break' : 'Paused'));
+                  final statusColor = isOnline
+                      ? const Color(0xFF10B981)
+                      : (isLoggedOut
+                          ? const Color(0xFFF59E0B)
+                          : (isOnBreak ? const Color(0xFF3B82F6) : const Color(0xFF64748B)));
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          statusLabel,
+                          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: statusColor),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(width: 8),
+              // Individual ON/OFF Toggle switch next to Salesperson's name
+              Tooltip(
+                message: isAllocEnabled
+                    ? 'Admin Allocation ON (Click to pause $name)'
+                    : 'Admin Allocation OFF (Click to enable $name)',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      isAllocEnabled ? 'ON' : 'OFF',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
+                        color: isAllocEnabled
+                            ? (isDark ? const Color(0xFF34D399) : const Color(0xFF059669))
+                            : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    if (isPending)
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      SizedBox(
+                        height: 20,
+                        width: 32,
+                        child: FittedBox(
+                          fit: BoxFit.contain,
+                          child: Switch(
+                            value: isAllocEnabled,
+                            activeThumbColor: const Color(0xFF10B981),
+                            activeTrackColor: const Color(0xFFA7F3D0),
+                            inactiveThumbColor: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                            inactiveTrackColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            onChanged: (val) {
+                              _toggleSalespersonAvailability(userId, name, val);
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ],
           const SizedBox(width: 6),
           Tooltip(
-            message: canDrag ? 'Hold & drag to assign' : 'Disabled from lead allocation (Turn ON to drag)',
+            message: canDrag ? 'Hold & drag to assign' : 'Disabled from lead allocation',
             child: Icon(
-              canDrag ? Icons.drag_indicator : Icons.block,
+              Icons.drag_indicator,
               size: 14,
-              color: canDrag
-                  ? (isDark ? Colors.grey.shade400 : Colors.grey.shade500)
-                  : (isDark ? Colors.red.shade400 : Colors.red.shade600),
+              color: isDark ? Colors.grey.shade400 : Colors.grey.shade500,
             ),
           ),
         ],
@@ -2234,6 +2521,7 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
 
     return DragTarget<Map<String, dynamic>>(
       onWillAcceptWithDetails: (details) {
+        if (_targetRole == 'NONE') return true;
         final u = details.data;
         return u['isAllocatedEnabled'] != false;
       },
@@ -2536,34 +2824,44 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
     // Independent campaign category toggle
     final bool isCategoryEnabled = allocation['is_enabled'] != false;
     final bool isPending = _pendingActionIds.contains(allocId);
+    final String allocRole = (allocation['role'] ?? _effectiveRole).toString();
+    final bool isEngineActive = _targetRole.toUpperCase() == allocRole.toUpperCase();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: isDark
-            ? (isCategoryEnabled ? const Color(0xFF1E293B) : const Color(0xFF0F172A))
-            : (isCategoryEnabled ? Colors.white : const Color(0xFFF1F5F9)),
+        color: isEngineActive
+            ? (isDark
+                ? (isCategoryEnabled ? const Color(0xFF1E293B) : const Color(0xFF0F172A))
+                : (isCategoryEnabled ? Colors.white : const Color(0xFFF1F5F9)))
+            : (isDark ? const Color(0xFF1E293B) : Colors.white),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: isCategoryEnabled
-              ? (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0))
-              : Colors.red.withValues(alpha: 0.3),
+          color: isEngineActive
+              ? (isCategoryEnabled
+                  ? (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0))
+                  : Colors.red.withValues(alpha: 0.3))
+              : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
         ),
       ),
       child: Row(
         children: [
           CircleAvatar(
             radius: 12,
-            backgroundColor: isCategoryEnabled
-                ? accentColor.withValues(alpha: 0.15)
-                : Colors.grey.withValues(alpha: 0.2),
+            backgroundColor: isEngineActive
+                ? (isCategoryEnabled
+                    ? accentColor.withValues(alpha: 0.15)
+                    : Colors.grey.withValues(alpha: 0.2))
+                : (isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9)),
             child: Text(
               userName.isNotEmpty ? userName[0].toUpperCase() : 'U',
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.bold,
-                color: isCategoryEnabled ? accentColor : Colors.grey,
+                color: isEngineActive
+                    ? (isCategoryEnabled ? accentColor : Colors.grey)
+                    : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
               ),
             ),
           ),
@@ -2578,18 +2876,24 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: isCategoryEnabled
-                        ? (isDark ? Colors.white : const Color(0xFF0F172A))
-                        : (isDark ? Colors.grey.shade400 : Colors.grey.shade600),
+                    color: isEngineActive
+                        ? (isCategoryEnabled
+                            ? (isDark ? Colors.white : const Color(0xFF0F172A))
+                            : (isDark ? Colors.grey.shade400 : Colors.grey.shade600))
+                        : (isDark ? Colors.white : const Color(0xFF0F172A)),
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
-                  isCategoryEnabled ? 'Receiving Leads' : 'Allocation Paused',
+                  isEngineActive
+                      ? (isCategoryEnabled ? 'Receiving Leads' : 'Allocation Paused')
+                      : 'Assigned • starts when routing is on',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w500,
-                    color: isCategoryEnabled ? accentColor : Colors.red.shade400,
+                    color: isEngineActive
+                        ? (isCategoryEnabled ? accentColor : Colors.red.shade400)
+                        : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
                   ),
                 ),
               ],
@@ -2605,10 +2909,19 @@ class _LeadAllocationConfigScreenState extends State<LeadAllocationConfigScreen>
             // Independent category-level lead allocation toggle
             Transform.scale(
               scale: 0.75,
-              child: Switch(
-                value: isCategoryEnabled,
-                activeThumbColor: accentColor,
-                onChanged: (newVal) => _toggleCategoryAllocation(allocId, newVal),
+              child: Tooltip(
+                message: isEngineActive
+                    ? (isCategoryEnabled ? 'Click to pause allocation' : 'Click to enable allocation')
+                    : 'Lead Allocation Engine is OFF. Enable $allocRole engine above to control toggles.',
+                child: Switch(
+                  value: isEngineActive && isCategoryEnabled,
+                  activeThumbColor: accentColor,
+                  inactiveThumbColor: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                  inactiveTrackColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                  onChanged: isEngineActive
+                      ? (newVal) => _toggleCategoryAllocation(allocId, newVal)
+                      : null,
+                ),
               ),
             ),
             // Remove button (unassign from this specific category independently)

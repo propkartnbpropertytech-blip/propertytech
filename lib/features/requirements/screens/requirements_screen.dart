@@ -3149,6 +3149,7 @@ class _RequirementsScreenState extends State<RequirementsScreen> {
             _activeListingTab = label;
             _selectedConfigIds.clear();
             _currentPage = 1;
+            _currentFollowupPage = 1;
           });
           _lastComputedFilterKey = null;
           _recomputeFilteredRequirements();
@@ -4728,6 +4729,40 @@ _recomputeFilteredRequirements();
           listingTab: normalizedTarget,
         ).length;
         reqCount = user != null ? _campaignRequirementTransferredCount(user, normalizedTarget) : 0;
+      } else if (_activeMainTab == 'Follow-ups') {
+        final isSiteVisit = _selectedMainFollowupSection == 'Site Visit Scheduled';
+        if (isSiteVisit) {
+          final reqSiteVisits = _cachedRequirements.where((r) {
+            if (getListingTypeLabel(r) != normalizedTarget) return false;
+            if (_directPropertyListingIds.contains(r.id)) return false;
+            final st = r.status.trim().toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
+            return st.contains('sitevisit') || st == 'sv';
+          }).length;
+          final plSiteVisits = _propertyListingLeadsFor(
+            ownerId: ownerId,
+            rejected: false,
+            listingTab: normalizedTarget,
+          ).where((l) {
+            final st = (l['status'] ?? l['sales_listing_status'] ?? '').toString().trim().toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
+            return st.contains('sitevisit') || st == 'sv';
+          }).length;
+          return reqSiteVisits + plSiteVisits;
+        }
+        final reqFollowups = _cachedRequirements.where((r) {
+          if (getListingTypeLabel(r) != normalizedTarget) return false;
+          if (_directPropertyListingIds.contains(r.id)) return false;
+          final st = r.status.trim().toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
+          return st == 'followup' || st == 'followups' || st == 'refollowup' || st == 'refollowups';
+        }).length;
+        final plFollowups = _propertyListingLeadsFor(
+          ownerId: ownerId,
+          rejected: false,
+          listingTab: normalizedTarget,
+        ).where((l) {
+          final st = (l['status'] ?? '').toString().trim().toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
+          return st == 'followup' || st == 'followups' || st == 'refollowup' || st == 'refollowups';
+        }).length;
+        return reqFollowups + plFollowups;
       } else {
         listingCount = _propertyListingLeadsFor(
           ownerId: ownerId,
@@ -4806,6 +4841,25 @@ _recomputeFilteredRequirements();
     }
 
     if (_activeMainTab == 'Follow-ups') {
+      final isSiteVisit = _selectedMainFollowupSection == 'Site Visit Scheduled';
+      if (isSiteVisit) {
+        final reqSiteVisits = _cachedRequirements.where((r) {
+          if (getListingTypeLabel(r) != normalizedTarget) return false;
+          if (_directPropertyListingIds.contains(r.id)) return false;
+          if (!matchesScopedUser(r)) return false;
+          final st = r.status.trim().toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
+          return st.contains('sitevisit') || st == 'sv';
+        }).length;
+        final plSiteVisits = _propertyListingLeadsFor(
+          ownerId: ownerId,
+          rejected: false,
+          listingTab: normalizedTarget,
+        ).where((l) {
+          final st = (l['status'] ?? l['sales_listing_status'] ?? '').toString().trim().toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
+          return st.contains('sitevisit') || st == 'sv';
+        }).length;
+        return reqSiteVisits + plSiteVisits;
+      }
       final reqFollowups = _cachedRequirements.where((r) {
         if (getListingTypeLabel(r) != normalizedTarget) return false;
         if (_directPropertyListingIds.contains(r.id)) return false;
@@ -4852,6 +4906,7 @@ _recomputeFilteredRequirements();
         setState(() {
           _activeListingTab = label;
           _currentPage = 1;
+          _currentFollowupPage = 1;
         });
         _lastComputedFilterKey = null;
         _recomputeFilteredRequirements();
@@ -11644,6 +11699,213 @@ _recomputeFilteredRequirements();
     }
   }
 
+  Future<void> _showListingRejectionDialog(DashboardFollowup f, String leadId) async {
+    const reasons = [
+      'Not Answering',
+      'No Requirement',
+      'Budget Mismatch',
+      'Locality Mismatch',
+      'Broker',
+      'Already rented',
+      'Want Ready-To-Move',
+      'Negotiation Failed',
+      'Other',
+    ];
+    final selected = await showDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        final isDark = Theme.of(dialogContext).brightness == Brightness.dark;
+        return Dialog(
+          backgroundColor: CRMColors.cardBgOf(dialogContext),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Padding(
+              padding: const EdgeInsets.all(20.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: CRMColors.danger.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(Icons.cancel_outlined, color: CRMColors.danger, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Select Rejection Reason',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: CRMColors.textOf(dialogContext),
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white10 : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: CRMColors.borderOf(dialogContext).withValues(alpha: 0.5)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.person_outline_rounded, size: 16, color: CRMColors.textSecondaryOf(dialogContext)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${f.clientName} (${f.mobile})',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: CRMColors.textOf(dialogContext),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 380),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: reasons.map((reason) {
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => Navigator.of(dialogContext).pop('Rejected ($reason)'),
+                            hoverColor: CRMColors.backgroundOf(dialogContext),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 2.5),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: CRMColors.borderOf(dialogContext).withValues(alpha: 0.3)),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    reason,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                      color: CRMColors.textOf(dialogContext),
+                                    ),
+                                  ),
+                                  Icon(Icons.arrow_forward_ios_rounded, size: 12, color: CRMColors.textSecondaryOf(dialogContext).withValues(alpha: 0.5)),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (selected != null) {
+      await _handleListingFollowupStatusChange(f, leadId, selected);
+    }
+  }
+
+  Future<void> _handleListingFollowupStatusChange(
+    DashboardFollowup f,
+    String leadId,
+    String status,
+  ) async {
+    final isRejected = status.toLowerCase().startsWith('reject');
+    final isInterested = status.toLowerCase() == 'interested';
+    final targetStatus = isRejected ? 'Rejected' : (isInterested ? 'Interested' : status);
+
+    // 1. Complete any pending listing followup record in ListingLeadFollowupsService
+    final pending = _pendingListingFollowupsByLead[leadId] ??
+        _listingFollowups.firstWhereOrNull((lf) => (lf.leadId == leadId || lf.id == f.id) && lf.isPending);
+    if (pending != null) {
+      try {
+        await ListingLeadFollowupsService.complete(pending.id, outcomeRemarks: status);
+      } catch (_) {}
+    }
+
+    // 2. Persist the status in database via RequirementsRepository updateSalesLeadStatus
+    try {
+      await RequirementsRepository().updateSalesLeadStatus(
+        leadId: leadId,
+        status: status,
+      );
+    } catch (_) {
+      try {
+        await RequirementsRepository().updateSalesLeadStatus(
+          leadId: leadId,
+          status: targetStatus,
+        );
+      } catch (_) {}
+    }
+
+    // 3. Update in-memory state in _salesPropertyListingLeads immediately
+    if (mounted) {
+      setState(() {
+        for (final item in _salesPropertyListingLeads) {
+          if (item['id']?.toString() == leadId) {
+            item['status'] = targetStatus;
+            item['sales_listing_status'] = targetStatus;
+            if (isRejected && status.contains('(')) {
+              item['rejectionReason'] = status.substring(status.indexOf('(') + 1).replaceAll(')', '').trim();
+            }
+          }
+        }
+        _listingFollowups.removeWhere((lf) => lf.leadId == leadId || lf.id == f.id);
+        _selectedFollowupClientKeys.remove(_getFollowupClientKey(f));
+        _lastComputedFilterKey = null;
+        _refreshFollowupsFuture(force: true);
+      });
+      _recomputeFilteredRequirements(notify: true);
+    }
+
+    // 4. Notify integration events and refresh leads from server
+    IntegrationService.leadEvents.add({
+      'type': 'STATUS_UPDATED',
+      'leadId': leadId,
+      'status': targetStatus,
+    });
+    unawaited(IntegrationService().fetchServerLeads(resetWithServer: true));
+    unawaited(_fetchSalesPropertyListingLeads());
+    unawaited(_fetchListingFollowups(force: true));
+
+    if (mounted) {
+      AppStatusSnackBar.show(
+        context,
+        message: 'Lead status updated to "$targetStatus" successfully.',
+        isSuccess: true,
+      );
+    }
+  }
+
   /// Leads page parity: Interested / Rejected closes the lead's open follow-up.
   Future<void> _completeListingFollowupAfterStatusChange(String leadId, String status) async {
     final pending = _pendingListingFollowupsByLead[leadId];
@@ -11861,48 +12123,441 @@ _recomputeFilteredRequirements();
     };
   }
 
+  /// Determines whether a Property Listing follow-up belongs to Rent or Re-Sale based on its associated lead.
+  bool _isListingFollowupMatchingTab(ListingLeadFollowup f, [String? targetTab]) {
+    final tab = targetTab ?? _activeListingTab;
+    final normalizedTab = (tab.toLowerCase().contains('sale') || tab.toLowerCase().contains('resale'))
+        ? 'Re-Sale'
+        : 'Rent';
+    final isRentTab = normalizedTab == 'Rent';
+
+    // 1. Look up lead in _salesPropertyListingLeads
+    final lead = _salesPropertyListingLeads.firstWhereOrNull((l) =>
+        l['id']?.toString() == f.leadId ||
+        (f.requirementId != null && (l['id']?.toString() == f.requirementId || l['legacyRequirementId']?.toString() == f.requirementId)) ||
+        (f.phone != null && f.phone!.isNotEmpty && isSameMobile(l['phone']?.toString() ?? '', f.phone!)));
+
+    if (lead != null) {
+      return getPropertyListingLeadTypeLabel(lead) == normalizedTab;
+    }
+
+    // 2. Check f.listingType if present
+    if (f.listingType != null && f.listingType!.isNotEmpty) {
+      final lt = f.listingType!.toLowerCase();
+      if (lt.contains('sale') || lt.contains('resale')) return !isRentTab;
+      if (lt.contains('rent')) return isRentTab;
+    }
+
+    // 3. Look up in cached requirements
+    final req = _cachedRequirements.firstWhereOrNull((r) =>
+        r.id == f.leadId ||
+        (f.requirementId != null && r.id == f.requirementId) ||
+        (f.phone != null && f.phone!.isNotEmpty && isSameMobile(r.clientMobile, f.phone!)));
+    if (req != null) {
+      final reqType = getListingTypeLabel(req);
+      return isRentTab ? (reqType == 'Rent') : (reqType != 'Rent');
+    }
+
+    // 4. Fallback: inspect propertyType, remarks, campaignName
+    final blob = '${f.propertyType ?? ""} ${f.remarks ?? ""} ${f.campaignName ?? ""}'.toLowerCase();
+    if (blob.contains('re-sale') || blob.contains('resale') || blob.contains('buy') || blob.contains('purchase') || blob.contains(' sell')) {
+      return !isRentTab;
+    }
+    if (blob.contains('rent') || blob.contains('lease') || blob.contains('tenant')) {
+      return isRentTab;
+    }
+
+    return isRentTab;
+  }
+
+  DashboardFollowup _listingFollowupToDashboardFollowup(
+    ListingLeadFollowup f,
+    Map<String, dynamic>? lead,
+  ) {
+    final clientName = (lead != null && _listingValue(lead, 'clientName') != '—')
+        ? _listingValue(lead, 'clientName')
+        : (f.customerName ?? '—');
+    final phone = (lead?['phone']?.toString().trim().isNotEmpty ?? false)
+        ? lead!['phone'].toString().trim()
+        : (f.phone ?? '');
+    final propType = (lead != null && _listingValue(lead, 'propertyType') != '—')
+        ? _listingValue(lead, 'propertyType')
+        : (f.propertyType ?? '');
+    final propLocation = (lead != null && _listingValue(lead, 'propertyLocation') != '—')
+        ? _listingValue(lead, 'propertyLocation')
+        : (f.propertyLocation ?? '');
+    final campName = (lead != null && _listingValue(lead, 'campaignName') != '—')
+        ? _listingValue(lead, 'campaignName')
+        : (f.campaignName ?? '');
+    final details = [propType, propLocation, campName]
+        .where((v) => v.trim().isNotEmpty && v != '—')
+        .join(' • ');
+
+    final rawSalesperson = (f.salesUserName != null && f.salesUserName!.trim().isNotEmpty)
+        ? f.salesUserName!.trim()
+        : (lead != null && _listingValue(lead, 'assignedToName') != '—' && _listingValue(lead, 'assignedToName').trim().isNotEmpty)
+            ? _listingValue(lead, 'assignedToName').trim()
+            : _getSalesUsers().firstWhereOrNull((u) => u.id == f.salesUserId)?.fullName;
+    final salespersonName = (rawSalesperson != null && rawSalesperson.isNotEmpty && rawSalesperson != '—')
+        ? rawSalesperson
+        : null;
+
+    return DashboardFollowup(
+      id: f.id,
+      clientName: clientName,
+      mobile: phone,
+      followupDate: f.followupDate.toIso8601String(),
+      notes: (f.remarks != null && f.remarks!.trim().isNotEmpty) ? f.remarks! : null,
+      status: f.status,
+      propertyTitle: details.isNotEmpty ? details : (f.propertyType ?? 'Property Listing'),
+      requirementCustomerName: clientName,
+      requirementId: f.leadId,
+      creatorName: f.createdByName,
+      salespersonName: salespersonName,
+    );
+  }
+
+  RequirementModel _listingLeadToRequirementModel(
+    Map<String, dynamic> lead,
+    DashboardFollowup f,
+  ) {
+    final mode = getPropertyListingLeadTypeLabel(lead);
+    final propType = _listingValue(lead, 'propertyType') != '—' ? _listingValue(lead, 'propertyType') : (f.propertyTitle ?? '');
+    final propLocation = _listingValue(lead, 'propertyLocation') != '—' ? _listingValue(lead, 'propertyLocation') : '';
+    return RequirementModel(
+      id: lead['id']?.toString() ?? f.requirementId ?? f.id,
+      clientName: f.clientName,
+      clientMobile: f.mobile,
+      categoryId: '',
+      categoryName: mode,
+      listingTypeName: mode,
+      propertyTypeId: '',
+      propertyTypeName: propType,
+      minBudget: 0.0,
+      maxBudget: 0.0,
+      areaIds: const [],
+      areaNames: propLocation.isNotEmpty ? [propLocation] : const [],
+      status: lead['status']?.toString() ?? (f.status.isNotEmpty ? f.status : 'Follow-up'),
+      remarks: f.notes,
+      createdAt: f.followupDate.isNotEmpty ? (DateTime.tryParse(f.followupDate) ?? DateTime.now()) : DateTime.now(),
+      assigneeName: f.salespersonName,
+      assignedTo: lead['assignedTo']?.toString() ?? f.salespersonName,
+    );
+  }
+
   /// One active follow-up row per Property Listing lead whose current status is Follow-up / Re-Follow-up
   /// and matches the active Rent / Re-Sale listing tab.
-  List<ListingLeadFollowup> get _listingFollowupEntries {
-    final activeListingLeads = <String, Map<String, dynamic>>{};
-    for (final l in _salesPropertyListingLeads) {
-      final id = l['id']?.toString() ?? '';
-      if (id.isEmpty) continue;
-      if (!_campaignLeadMatchesListingTab(l)) continue;
-      final st = (l['status'] ?? l['sales_listing_status'] ?? 'None')
-          .toString()
-          .trim()
-          .toLowerCase()
-          .replaceAll(RegExp(r'[\s\-_]'), '');
-      // Exclude leads explicitly moved to Interested, Rejected, Won, etc.
-      if (st == 'rejected' || st == 'interested' || st == 'completed' || st == 'won' || st == 'closed') {
-        continue;
-      }
-      activeListingLeads[id] = l;
-    }
+  List<ListingLeadFollowup> _getListingFollowupEntries({String? targetTab}) {
+    final tab = targetTab ?? _activeListingTab;
+    final normalizedTab = (tab.toLowerCase().contains('sale') || tab.toLowerCase().contains('resale'))
+        ? 'Re-Sale'
+        : 'Rent';
+
+    final leadsById = {
+      for (final l in _salesPropertyListingLeads) l['id']?.toString() ?? '': l,
+    };
+
     final byLead = <String, ListingLeadFollowup>{};
     for (final f in _listingFollowups) {
-      // Display ONLY pending/active Follow-up or Re-Follow-up leads.
-      if (!f.isPending) continue;
-      final lead = activeListingLeads[f.leadId];
-      if (lead != null) {
-        final leadStatus = (lead['status'] ?? lead['sales_listing_status'] ?? '').toString().trim();
-        final isLeadInFollowup = leadStatus.isEmpty ||
-            leadStatus.toLowerCase() == 'none' ||
-            isFollowupLeadStatus(leadStatus);
-        if (!isLeadInFollowup) continue;
-      }
-      final current = byLead[f.leadId];
+      if (f.status == 'Cancelled') continue;
+      if (!_isListingFollowupMatchingTab(f, normalizedTab)) continue;
+
+      final lead = leadsById[f.leadId] ??
+          (f.requirementId != null ? leadsById[f.requirementId] : null);
+      if (lead == null) continue;
+
+      final leadStatus = (lead['status'] ?? lead['sales_listing_status'] ?? '').toString().trim();
+      if (!isFollowupLeadStatus(leadStatus)) continue;
+
+      final key = f.leadId.isNotEmpty ? f.leadId : f.id;
+      final current = byLead[key];
       if (current == null || f.followupDate.isAfter(current.followupDate)) {
-        byLead[f.leadId] = f;
+        byLead[key] = f;
       }
     }
+
+    // Also include any property listing leads that have Follow-up / Re-Followup status in _salesPropertyListingLeads
+    // but might not have a record in _listingFollowups yet:
+    for (final lead in _salesPropertyListingLeads) {
+      final id = lead['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      if (!_campaignLeadMatchesListingTab(lead, normalizedTab)) continue;
+      final leadStatus = (lead['status'] ?? lead['sales_listing_status'] ?? '').toString().trim();
+      if (!isFollowupLeadStatus(leadStatus)) continue;
+
+      if (!byLead.containsKey(id)) {
+        final dateStr = lead['nextFollowupDate'] ?? lead['followup_date'] ?? lead['updated_at'] ?? lead['created_at'];
+        final fDate = dateStr != null ? (DateTime.tryParse(dateStr.toString()) ?? DateTime.now()) : DateTime.now();
+        byLead[id] = ListingLeadFollowup(
+          id: 'fu_pl_$id',
+          leadId: id,
+          leadType: 'Property Listing',
+          salesUserId: lead['assignedTo']?.toString() ?? '',
+          followupDate: fDate,
+          status: 'Pending',
+          remarks: lead['remarks']?.toString() ?? lead['notes']?.toString(),
+          customerName: _listingValue(lead, 'clientName'),
+          phone: lead['phone']?.toString(),
+          salesUserName: _listingValue(lead, 'assignedToName'),
+          propertyType: _listingValue(lead, 'propertyType'),
+          propertyLocation: _listingValue(lead, 'propertyLocation'),
+          campaignName: _listingValue(lead, 'campaignName'),
+          listingType: normalizedTab,
+        );
+      }
+    }
+
     return byLead.values.toList();
+  }
+
+  List<ListingLeadFollowup> get _listingFollowupEntries => _getListingFollowupEntries();
+
+  List<DashboardFollowup> _getPropertyListingSiteVisits({
+    String? targetTab,
+    List<DashboardSiteVisit>? serverSiteVisits,
+  }) {
+    final tab = targetTab ?? _activeListingTab;
+    final normalizedTab = (tab.toLowerCase().contains('sale') || tab.toLowerCase().contains('resale'))
+        ? 'Re-Sale'
+        : 'Rent';
+
+    final leadsById = {
+      for (final l in _salesPropertyListingLeads) l['id']?.toString() ?? '': l,
+    };
+    final Map<String, DashboardFollowup> siteVisitsMap = {};
+
+    // 1. Leads in _salesPropertyListingLeads with status "Site Visit Scheduled"
+    for (final lead in _salesPropertyListingLeads) {
+      final id = lead['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      if (!_campaignLeadMatchesListingTab(lead, normalizedTab)) continue;
+
+      final st = (lead['status'] ?? lead['sales_listing_status'] ?? '').toString().trim();
+      final isSV = isSiteVisitStatus(st) || st.toLowerCase().contains('site visit');
+      if (!isSV) continue;
+
+      final clientName = _listingValue(lead, 'clientName') != '—' ? _listingValue(lead, 'clientName') : 'Client';
+      final phone = (lead['phone']?.toString().trim().isNotEmpty ?? false) ? lead['phone'].toString().trim() : '';
+      final propType = _listingValue(lead, 'propertyType') != '—' ? _listingValue(lead, 'propertyType') : '';
+      final propLocation = _listingValue(lead, 'propertyLocation') != '—' ? _listingValue(lead, 'propertyLocation') : '';
+      final details = [propType, propLocation].where((v) => v.trim().isNotEmpty && v != '—').join(' • ');
+
+      final rawSalesperson = _listingValue(lead, 'assignedToName') != '—' ? _listingValue(lead, 'assignedToName').trim() : null;
+      final dateStr = (lead['nextFollowupDate'] ?? lead['followup_date'] ?? lead['updated_at'] ?? lead['created_at'])?.toString() ?? DateTime.now().toIso8601String();
+      final notesStr = (lead['remarks'] ?? lead['notes'] ?? 'Site visit scheduled').toString();
+
+      siteVisitsMap[id] = DashboardFollowup(
+        id: 'sv_pl_$id',
+        clientName: clientName,
+        mobile: phone,
+        followupDate: dateStr,
+        notes: notesStr,
+        status: 'Site Visit Scheduled',
+        propertyTitle: details.isNotEmpty ? details : (propType.isNotEmpty ? propType : 'Property Listing'),
+        requirementCustomerName: clientName,
+        requirementId: id,
+        creatorName: lead['created_by_name']?.toString(),
+        salespersonName: rawSalesperson,
+      );
+    }
+
+    // 2. Server site visits matching property listing leads
+    for (final sv in (serverSiteVisits ?? [])) {
+      final lead = (sv.requirementId != null && leadsById.containsKey(sv.requirementId))
+          ? leadsById[sv.requirementId]
+          : _salesPropertyListingLeads.firstWhereOrNull((l) =>
+              (sv.requirementCustomerName != null && l['clientName']?.toString().trim().toLowerCase() == sv.requirementCustomerName!.trim().toLowerCase()));
+
+      if (lead != null) {
+        if (!_campaignLeadMatchesListingTab(lead, normalizedTab)) continue;
+        final key = lead['id']?.toString() ?? sv.id;
+        if (!siteVisitsMap.containsKey(key)) {
+          siteVisitsMap[key] = DashboardFollowup(
+            id: sv.id,
+            clientName: sv.requirementCustomerName ?? (lead['clientName']?.toString() ?? 'Client'),
+            mobile: lead['phone']?.toString() ?? '',
+            followupDate: sv.visitDate,
+            notes: sv.remarks,
+            status: sv.status,
+            propertyTitle: sv.propertyTitle ?? _listingValue(lead, 'propertyType'),
+            requirementCustomerName: sv.requirementCustomerName,
+            requirementId: lead['id']?.toString() ?? sv.requirementId,
+            creatorName: sv.creatorName,
+            salespersonName: sv.salespersonName ?? _listingValue(lead, 'assignedToName'),
+          );
+        }
+      }
+    }
+
+    // 3. Follow-ups in _listingFollowups with site visit status or remarks
+    for (final f in _listingFollowups) {
+      if (f.status == 'Cancelled') continue;
+      if (!_isListingFollowupMatchingTab(f, normalizedTab)) continue;
+
+      final isSV = isSiteVisitStatus(f.status) || (f.remarks != null && f.remarks!.toLowerCase().contains('site visit'));
+      if (!isSV) continue;
+
+      final lead = leadsById[f.leadId];
+      if (lead == null) continue;
+      final st = (lead['status'] ?? lead['sales_listing_status'] ?? '').toString().trim().toLowerCase();
+      if (st.startsWith('reject') || st == 'won' || st == 'closed') continue;
+
+      final key = f.leadId.isNotEmpty ? f.leadId : f.id;
+      if (!siteVisitsMap.containsKey(key)) {
+        siteVisitsMap[key] = DashboardFollowup(
+          id: f.id,
+          clientName: f.customerName ?? (lead['clientName']?.toString() ?? 'Client'),
+          mobile: f.phone ?? (lead['phone']?.toString() ?? ''),
+          followupDate: f.followupDate.toIso8601String(),
+          notes: f.remarks,
+          status: 'Site Visit Scheduled',
+          propertyTitle: f.propertyType ?? (lead['propertyType']?.toString() ?? ''),
+          requirementCustomerName: f.customerName,
+          requirementId: f.leadId,
+          creatorName: f.createdByName,
+          salespersonName: f.salesUserName ?? (lead['assignedToName']?.toString()),
+        );
+      }
+    }
+
+    return siteVisitsMap.values.toList();
+  }
+
+  CategorizedFollowupsResult _categorizeListingFollowups({
+    required bool isSiteVisitSection,
+    required String targetListingType,
+    required UserModel? currentUser,
+    required List<DashboardSiteVisit>? siteVisits,
+    DateTime? customDateFilter,
+    String? selectedSalesperson,
+  }) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final leadsById = {
+      for (final l in _salesPropertyListingLeads) l['id']?.toString() ?? '': l,
+    };
+    final Map<String, RequirementModel> followupToReqMap = {};
+    final List<DashboardFollowup> unfilteredToday = [];
+    final List<DashboardFollowup> unfilteredDue = [];
+    final List<DashboardFollowup> unfilteredFuture = [];
+    final List<DashboardFollowup> unfilteredAllClients = [];
+    final Set<String> distinctSalespersons = {'All Salespersons'};
+
+    for (final l in _salesPropertyListingLeads) {
+      final sp = _listingValue(l, 'assignedToName');
+      if (sp.isNotEmpty && sp != '—' && sp != 'Unassigned') {
+        distinctSalespersons.add(sp);
+      }
+    }
+    for (final f in _listingFollowups) {
+      if (f.salesUserName != null && f.salesUserName!.trim().isNotEmpty && f.salesUserName != 'Unassigned') {
+        distinctSalespersons.add(f.salesUserName!.trim());
+      }
+    }
+    for (final u in _assignUsers) {
+      if (u.roleName == 'Sales' && u.fullName.trim().isNotEmpty) {
+        distinctSalespersons.add(u.fullName.trim());
+      }
+    }
+
+    if (isSiteVisitSection) {
+      final svList = _getPropertyListingSiteVisits(
+        targetTab: targetListingType,
+        serverSiteVisits: siteVisits,
+      );
+
+      for (final f in svList) {
+        final lead = leadsById[f.requirementId ?? ''];
+        final reqModel = _listingLeadToRequirementModel(lead ?? {}, f);
+        followupToReqMap[f.id] = reqModel;
+        if (f.requirementId != null) followupToReqMap[f.requirementId!] = reqModel;
+
+        if (selectedSalesperson != null && selectedSalesperson != 'All Salespersons') {
+          if ((f.salespersonName ?? '').trim() != selectedSalesperson.trim()) continue;
+        }
+
+        if (currentUser != null && currentUser.role == 'Sales') {
+          final cName = currentUser.fullName.trim().toLowerCase();
+          final spName = (f.salespersonName ?? '').trim().toLowerCase();
+          final assigned = (lead?['assignedTo']?.toString() ?? '').trim();
+          if (assigned != currentUser.id && spName != cName) continue;
+        }
+
+        final parsed = _parseFollowupDateTime(f.followupDate);
+        final d = parsed != null ? DateTime(parsed.year, parsed.month, parsed.day) : today;
+        final onCustomDay = customDateFilter == null ||
+            (d.year == customDateFilter.year && d.month == customDateFilter.month && d.day == customDateFilter.day);
+
+        if (d == today) unfilteredToday.add(f);
+        if (d.isBefore(today)) unfilteredDue.add(f);
+        if (d.isAfter(today) && onCustomDay) unfilteredFuture.add(f);
+        if (onCustomDay) unfilteredAllClients.add(f);
+      }
+    } else {
+      final entries = _getListingFollowupEntries(targetTab: targetListingType);
+
+      for (final item in entries) {
+        final lead = leadsById[item.leadId];
+        final f = _listingFollowupToDashboardFollowup(item, lead);
+        final reqModel = _listingLeadToRequirementModel(lead ?? {}, f);
+        followupToReqMap[f.id] = reqModel;
+        if (f.requirementId != null) followupToReqMap[f.requirementId!] = reqModel;
+
+        if (selectedSalesperson != null && selectedSalesperson != 'All Salespersons') {
+          if ((f.salespersonName ?? '').trim() != selectedSalesperson.trim()) continue;
+        }
+
+        if (currentUser != null && currentUser.role == 'Sales') {
+          final cName = currentUser.fullName.trim().toLowerCase();
+          final spName = (f.salespersonName ?? '').trim().toLowerCase();
+          final assigned = (lead?['assignedTo']?.toString() ?? '').trim();
+          if (assigned != currentUser.id && spName != cName) continue;
+        }
+
+        final d = item.followupDate;
+        final day = DateTime(d.year, d.month, d.day);
+        final onCustomDay = customDateFilter == null ||
+            (day.year == customDateFilter.year && day.month == customDateFilter.month && day.day == customDateFilter.day);
+
+        final bucket = item.isPending ? _listingFollowupBucket(item) : null;
+        if (bucket == 'Today') unfilteredToday.add(f);
+        if (bucket == 'Due') unfilteredDue.add(f);
+        if (bucket == 'Future' && onCustomDay) unfilteredFuture.add(f);
+        if (onCustomDay) unfilteredAllClients.add(f);
+      }
+    }
+
+    int byDate(DashboardFollowup a, DashboardFollowup b) {
+      final dtA = _parseFollowupDateTime(a.followupDate) ?? DateTime(1970);
+      final dtB = _parseFollowupDateTime(b.followupDate) ?? DateTime(1970);
+      return dtA.compareTo(dtB);
+    }
+
+    unfilteredToday.sort(byDate);
+    unfilteredFuture.sort(byDate);
+    unfilteredDue.sort((a, b) => byDate(b, a));
+    unfilteredAllClients.sort((a, b) => byDate(b, a));
+
+    final sortedSalespersons = distinctSalespersons.toList()
+      ..sort((a, b) {
+        if (a == 'All Salespersons') return -1;
+        if (b == 'All Salespersons') return 1;
+        return a.compareTo(b);
+      });
+
+    return CategorizedFollowupsResult(
+      today: unfilteredToday,
+      due: unfilteredDue,
+      future: unfilteredFuture,
+      allClients: unfilteredAllClients,
+      followupToReqMap: followupToReqMap,
+      distinctSalespersons: sortedSalespersons,
+    );
   }
 
   /// Property Listing lead follow-ups for each tab, one row per lead, with the Leads page rules:
   /// salesperson / admin filters on every tab; the date filter only while Future or All clients is open.
-  Map<String, List<ListingLeadFollowup>> _listingFollowupTabs({bool applyDateFilter = true}) {
+  Map<String, List<ListingLeadFollowup>> _listingFollowupTabs({bool applyDateFilter = true, String? targetTab}) {
     final dateFilter =
         applyDateFilter && (_selectedFollowupSubTab == 'Future' || _selectedFollowupSubTab == 'AllClients')
             ? _reqFollowupDateFilter
@@ -11911,7 +12566,7 @@ _recomputeFilteredRequirements();
       for (final l in _salesPropertyListingLeads) l['id']?.toString() ?? '': l,
     };
     final tabs = <String, List<ListingLeadFollowup>>{'Today': [], 'Due': [], 'Future': [], 'AllClients': []};
-    for (final f in _listingFollowupEntries) {
+    for (final f in _getListingFollowupEntries(targetTab: targetTab)) {
       if (_campaignSalespersonFilter != 'All' && f.salesUserId != _campaignSalespersonFilter) continue;
       if (_campaignAdminFilter != 'All' &&
           (leadsById[f.leadId]?['adminId'] ?? _campaignAdminByLeadId[f.leadId])?.toString() != _campaignAdminFilter) {
@@ -12111,8 +12766,18 @@ _recomputeFilteredRequirements();
       if (mounted) {
         setState(() {
           _listingFollowups.removeWhere((item) => item.id == f.id || (phone.isNotEmpty && item.phone == phone));
+          for (final item in _salesPropertyListingLeads) {
+            if (item['id']?.toString() == f.leadId) {
+              item['status'] = 'None';
+              item['sales_listing_status'] = 'None';
+            }
+          }
+          _lastComputedFilterKey = null;
+          _refreshFollowupsFuture(force: true);
         });
-        unawaited(_fetchListingFollowups());
+        _recomputeFilteredRequirements(notify: true);
+        unawaited(_fetchListingFollowups(force: true));
+        unawaited(_fetchSalesPropertyListingLeads());
         AppStatusSnackBar.show(
           context,
           message: 'All records for "$clientName" deleted successfully.',
@@ -13724,7 +14389,43 @@ _recomputeFilteredRequirements();
                             final newNotes = notesController.text.trim();
                             final campaignRequirement = _usesCampaignRequirementFollowups;
 
-                            if (campaignRequirement) {
+                            if (_isCampaignListingFollowupsView) {
+                              final listingLeadId = followup.requirementId ?? followup.id;
+                              final pending = _listingFollowups.firstWhereOrNull(
+                                (lf) => (lf.leadId == listingLeadId || lf.id == followup.id) && lf.isPending,
+                              );
+                              try {
+                                if (pending != null) {
+                                  await ListingLeadFollowupsService.reschedule(
+                                    pending.id,
+                                    when: combined,
+                                    remarks: newNotes,
+                                  );
+                                } else {
+                                  await ListingLeadFollowupsService.create(
+                                    leadId: listingLeadId,
+                                    when: combined,
+                                    remarks: newNotes,
+                                    supersedePending: true,
+                                  );
+                                }
+                              } on ListingFollowupsException catch (e) {
+                                throw Exception(e.message);
+                              } catch (e) {
+                                if (!followup.id.startsWith('local_') && !followup.id.startsWith('sv_') && followup.id.isNotEmpty) {
+                                  try {
+                                    await RequirementsRepository().patchFollowup(
+                                      followup.id,
+                                      {
+                                        'followup_date': isoUtcString,
+                                        'notes': newNotes,
+                                      },
+                                    );
+                                  } catch (_) {}
+                                }
+                              }
+                              unawaited(_fetchListingFollowups(force: true));
+                            } else if (campaignRequirement) {
                               final reqId = followup.requirementId ?? '';
                               final pending = _pendingCampaignRequirementFollowup(reqId);
                               try {
@@ -13759,7 +14460,7 @@ _recomputeFilteredRequirements();
 
                             // Update local memory cache & persistent database
                             try {
-                              if (!campaignRequirement) {
+                              if (!campaignRequirement && !_isCampaignListingFollowupsView) {
                                 for (final fl in FollowupLocalRepository.inMemory.values) {
                                   if ((followup.requirementId != null && followup.requirementId!.isNotEmpty && fl.requirementId == followup.requirementId) ||
                                       (fl.clientName.isNotEmpty && fl.clientName.trim().toLowerCase() == followup.clientName.trim().toLowerCase()) ||
@@ -13947,7 +14648,13 @@ _recomputeFilteredRequirements();
           'History',
           style: CRMTypography.captionBold.copyWith(color: CRMColors.primary),
         ),
-        onPressed: () => _openFollowupStepper(targetReq, targetReq.status ?? 'Re-Followup', initialStep: 2),
+        onPressed: () {
+          if (_isCampaignListingFollowupsView) {
+            _showListingFollowupHistory(f.requirementId ?? f.id, f.clientName);
+          } else {
+            _openFollowupStepper(targetReq, targetReq.status ?? 'Re-Followup', initialStep: 2);
+          }
+        },
       );
 
       final authState = context.read<AuthBloc>().state;
@@ -13969,7 +14676,18 @@ _recomputeFilteredRequirements();
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             icon: const Icon(Icons.delete_outline_rounded, color: CRMColors.danger, size: 20),
             tooltip: _selectedMainFollowupSection == 'Site Visit Scheduled' ? 'Delete Client Site Visit' : 'Delete Client Follow-ups',
-            onPressed: () => _confirmAndDeleteClientFollowup(f, resolvedReq ?? reqModel),
+            onPressed: () {
+              if (_isCampaignListingFollowupsView) {
+                final matchFollowup = _listingFollowups.firstWhereOrNull((item) => item.id == f.id || item.leadId == f.requirementId);
+                if (matchFollowup != null) {
+                  _confirmAndDeleteListingFollowup(matchFollowup, f.clientName, f.mobile);
+                } else {
+                  _confirmAndDeleteClientFollowup(f, resolvedReq ?? reqModel);
+                }
+              } else {
+                _confirmAndDeleteClientFollowup(f, resolvedReq ?? reqModel);
+              }
+            },
           ),
         ],
       );
@@ -13980,6 +14698,31 @@ _recomputeFilteredRequirements();
       reqModel: targetReq,
       isSiteVisit: _selectedMainFollowupSection == 'Site Visit Scheduled',
       onSelect: (req, status) {
+        if (_isCampaignListingFollowupsView) {
+          final leadId = f.requirementId ?? f.id;
+          final lead = _salesPropertyListingLeads.firstWhereOrNull((l) =>
+              l['id']?.toString() == leadId ||
+              l['id']?.toString() == f.id ||
+              (f.mobile.isNotEmpty && isSameMobile(l['phone']?.toString() ?? '', f.mobile)));
+          final effectiveLeadId = lead?['id']?.toString() ?? leadId;
+
+          if (status == 'Edit Details') {
+            _showAddEditDialog(targetReq, 0, true);
+          } else if (status == 'Edit Followup' || status == 'Edit Site Visit') {
+            _showEditFollowupDialog(context, f);
+          } else if (status == 'Re-scheduled' || status == 'Re-Followup' || status == 'Re-Follow-Up') {
+            _scheduleListingFollowup(effectiveLeadId, f.clientName);
+          } else if (status == 'Interested') {
+            unawaited(_handleListingFollowupStatusChange(f, effectiveLeadId, 'Interested'));
+          } else if (status == 'Rejected') {
+            unawaited(_showListingRejectionDialog(f, effectiveLeadId));
+          } else if (status.startsWith('Rejected')) {
+            unawaited(_handleListingFollowupStatusChange(f, effectiveLeadId, status));
+          } else {
+            _scheduleListingFollowup(effectiveLeadId, f.clientName);
+          }
+          return;
+        }
         if (status == 'Edit Details') {
           _showAddEditDialog(targetReq, 0, true);
         } else if (status == 'Edit Followup' || status == 'Edit Site Visit') {
@@ -14011,7 +14754,7 @@ _recomputeFilteredRequirements();
     );
   }
 
-  Widget _buildMobileFollowupCard(DashboardFollowup f, List<RequirementModel> reqsList) {
+  Widget _buildMobileFollowupCard(DashboardFollowup f, List<RequirementModel> reqsList, {Map<String, RequirementModel>? followupToReqMap}) {
     final parsed = DateTime.tryParse(f.followupDate)?.toLocal();
     final displayDate = parsed != null
         ? DateFormat('dd/MM/yyyy  hh:mm a').format(parsed)
@@ -14021,7 +14764,10 @@ _recomputeFilteredRequirements();
     final currentUser = authState is Authenticated ? authState.user : null;
     final isHighRole = currentUser != null &&
         (currentUser.role == 'Admin' || currentUser.role == 'Super Admin' || currentUser.role == 'Telecaller');
-    final reqModel = reqsList.firstWhereOrNull((r) =>
+    final reqModel = (followupToReqMap != null
+            ? (followupToReqMap[f.id] ?? (f.requirementId != null ? followupToReqMap[f.requirementId!] : null))
+            : null) ??
+        reqsList.firstWhereOrNull((r) =>
         (f.requirementId != null && f.requirementId!.isNotEmpty && r.id == f.requirementId) ||
         (f.mobile.isNotEmpty && r.clientMobile.isNotEmpty && isSameMobile(r.clientMobile, f.mobile)) ||
         (f.clientName.isNotEmpty && r.clientName.trim().toLowerCase() == f.clientName.trim().toLowerCase())) ??
@@ -14048,7 +14794,9 @@ _recomputeFilteredRequirements();
       child: InkWell(
         borderRadius: BorderRadius.circular(CRMBorderRadius.card),
         onTap: () {
-          if (reqModel != null) {
+          if (_isCampaignListingFollowupsView) {
+            _showListingFollowupHistory(f.requirementId ?? f.id, f.clientName);
+          } else if (reqModel != null) {
             _showRequirementDetailDrawer(reqModel);
           } else {
             AppStatusSnackBar.show(
@@ -14090,7 +14838,18 @@ _recomputeFilteredRequirements();
                           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                           icon: const Icon(Icons.delete_outline_rounded, color: CRMColors.danger, size: 20),
                           tooltip: _selectedMainFollowupSection == 'Site Visit Scheduled' ? 'Delete Client Site Visit' : 'Delete Client Follow-ups',
-                          onPressed: () => _confirmAndDeleteClientFollowup(f, reqModel),
+                          onPressed: () {
+                            if (_isCampaignListingFollowupsView) {
+                              final matchFollowup = _listingFollowups.firstWhereOrNull((item) => item.id == f.id || item.leadId == f.requirementId);
+                              if (matchFollowup != null) {
+                                _confirmAndDeleteListingFollowup(matchFollowup, f.clientName, f.mobile);
+                              } else {
+                                _confirmAndDeleteClientFollowup(f, reqModel);
+                              }
+                            } else {
+                              _confirmAndDeleteClientFollowup(f, reqModel);
+                            }
+                          },
                         ),
                         const SizedBox(width: 4),
                       ],
@@ -14123,6 +14882,26 @@ _recomputeFilteredRequirements();
                       style: CRMTypography.caption.copyWith(
                         color: CRMColors.textSecondaryOf(context),
                         fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (f.propertyTitle != null && f.propertyTitle!.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(Icons.home_work_outlined, size: 13, color: CRMColors.textSecondaryOf(context)),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        f.propertyTitle!,
+                        style: CRMTypography.caption.copyWith(
+                          color: CRMColors.textSecondaryOf(context),
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
@@ -14513,7 +15292,7 @@ _recomputeFilteredRequirements();
     );
 
     return CRMCard(
-      title: _selectedMainFollowupSection == 'Site Visit Scheduled' && !_isCampaignListingFollowupsView
+      title: _selectedMainFollowupSection == 'Site Visit Scheduled'
           ? 'Site Visit Management'
           : 'Follow-ups Management',
       subtitle: 'Scheduled client communications and appointments',
@@ -14526,7 +15305,6 @@ _recomputeFilteredRequirements();
             const SizedBox(height: CRMSpacing.m),
           ],
           // Mode Toggle Buttons: "Follow ups" & "Site Visit Scheduled"
-          if (!_isCampaignListingFollowupsView)
           Container(
             margin: const EdgeInsets.only(bottom: CRMSpacing.m),
             padding: const EdgeInsets.all(4),
@@ -14704,42 +15482,8 @@ _recomputeFilteredRequirements();
               final futureLabel = isSiteVisitTab ? "Future Site Visit Scheduled" : "Future Follow-ups";
               final allLabel = isSiteVisitTab ? "All Site Visit Scheduled" : "All clients follow ups";
 
-              Widget campaignLeadTypeTabs([int? reqCount]) {
-                final listingTotal = _listingFollowupTabs()['AllClients']?.length ?? 0;
-                final requirementTotal = reqCount ?? _requirementFollowups.where((f) => f.status != 'Cancelled').length;
-                return _buildCampaignLeadTypeTabs(
-                  selected: _campaignFollowupSubTab,
-                  listingCount: listingTotal,
-                  requirementCount: requirementTotal,
-                  listingSubtitle: 'Follow-ups on your property listing leads',
-                  requirementSubtitle: isSiteVisitTab
-                      ? 'Site visits on your requirement leads'
-                      : 'Follow-ups on your requirement leads',
-                  onSelect: (type) {
-                    setState(() {
-                      _campaignFollowupSubTab = type;
-                      if (type == 'Property Listing') _selectedMainFollowupSection = 'Follow ups';
-                      _currentFollowupPage = 1;
-                      _selectedFollowupClientKeys.clear();
-                    });
-                    if (type == 'Property Listing') unawaited(_fetchListingFollowups());
-                    if (type == 'Requirement') unawaited(_fetchRequirementFollowups());
-                  },
-                );
-              }
-
-              if (_isCampaignListingFollowupsView) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    campaignLeadTypeTabs(),
-                    const SizedBox(height: CRMSpacing.m),
-                    _buildCampaignListingFollowupsPanel(buildSubTabPill),
-                  ],
-                );
-              }
-
-              if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+              if ((snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) ||
+                  (_isCampaignListingFollowupsView && _listingFollowupsLoading && !_listingFollowupsLoaded)) {
                 return const Padding(
                   padding: EdgeInsets.all(32),
                   child: Center(child: CircularProgressIndicator()),
@@ -14747,6 +15491,9 @@ _recomputeFilteredRequirements();
               }
               if (snapshot.hasError) {
                 return Center(child: Text('Error: ${snapshot.error}'));
+              }
+              if (_isCampaignListingFollowupsView && _listingFollowupsError != null) {
+                return Center(child: Text('Error: $_listingFollowupsError'));
               }
 
               final dashboardData = snapshot.data?[0] as DashboardData?;
@@ -14789,13 +15536,85 @@ _recomputeFilteredRequirements();
               final followupDateFilter = (_selectedFollowupSubTab == 'Future' || _selectedFollowupSubTab == 'AllClients')
                   ? _reqFollowupDateFilter
                   : null;
-              final syncResult = categorize(followupDateFilter);
+              final syncResult = _isCampaignListingFollowupsView
+                  ? _categorizeListingFollowups(
+                      isSiteVisitSection: _selectedMainFollowupSection == 'Site Visit Scheduled',
+                      targetListingType: _activeListingTab,
+                      currentUser: currentUser,
+                      siteVisits: dashboardData?.siteVisits,
+                      customDateFilter: followupDateFilter,
+                      selectedSalesperson: _selectedSalespersonFilter,
+                    )
+                  : categorize(followupDateFilter);
+
+              // Each lead-type badge matches the actual count in its respective All Client Leads tab for the active listing type (Rent / Re-Sale).
+              int campaignFollowupTotal(String leadType) {
+                if (leadType == 'Property Listing') {
+                  if (_isCampaignListingFollowupsView && followupDateFilter == null) {
+                    return syncResult.allClients.length;
+                  }
+                  final cat = _categorizeListingFollowups(
+                    isSiteVisitSection: _selectedMainFollowupSection == 'Site Visit Scheduled',
+                    targetListingType: _activeListingTab,
+                    currentUser: currentUser,
+                    siteVisits: dashboardData?.siteVisits,
+                  );
+                  return cat.allClients.length;
+                } else {
+                  if (!_isCampaignListingFollowupsView && followupDateFilter == null) {
+                    return _scopeCampaignFollowups(
+                      syncResult.allClients,
+                      syncResult.followupToReqMap,
+                      leadType: 'Requirement',
+                    ).length;
+                  }
+                  final cat = categorize(null);
+                  return _scopeCampaignFollowups(
+                    cat.allClients,
+                    cat.followupToReqMap,
+                    leadType: 'Requirement',
+                  ).length;
+                }
+              }
+
+              Widget campaignLeadTypeTabs() {
+                final listingTotal = campaignFollowupTotal('Property Listing');
+                final requirementTotal = campaignFollowupTotal('Requirement');
+                return _buildCampaignLeadTypeTabs(
+                  selected: _campaignFollowupSubTab,
+                  listingCount: listingTotal,
+                  requirementCount: requirementTotal,
+                  listingSubtitle: isSiteVisitTab
+                      ? 'Site visits on your property listing leads'
+                      : 'Follow-ups on your property listing leads',
+                  requirementSubtitle: isSiteVisitTab
+                      ? 'Site visits on your requirement leads'
+                      : 'Follow-ups on your requirement leads',
+                  onSelect: (type) {
+                    setState(() {
+                      _campaignFollowupSubTab = type;
+                      _currentFollowupPage = 1;
+                      _selectedFollowupClientKeys.clear();
+                    });
+                    if (type == 'Property Listing') unawaited(_fetchListingFollowups());
+                    if (type == 'Requirement') unawaited(_fetchRequirementFollowups());
+                  },
+                );
+              }
 
               final followupToReqMap = syncResult.followupToReqMap;
-              final todayFollowups = _scopeCampaignFollowups(syncResult.today, followupToReqMap);
-              final dueFollowups = _scopeCampaignFollowups(syncResult.due, followupToReqMap);
-              final futureFollowups = _scopeCampaignFollowups(syncResult.future, followupToReqMap);
-              final allClientsFollowups = _scopeCampaignFollowups(syncResult.allClients, followupToReqMap);
+              final todayFollowups = _isCampaignListingFollowupsView
+                  ? syncResult.today
+                  : _scopeCampaignFollowups(syncResult.today, followupToReqMap);
+              final dueFollowups = _isCampaignListingFollowupsView
+                  ? syncResult.due
+                  : _scopeCampaignFollowups(syncResult.due, followupToReqMap);
+              final futureFollowups = _isCampaignListingFollowupsView
+                  ? syncResult.future
+                  : _scopeCampaignFollowups(syncResult.future, followupToReqMap);
+              final allClientsFollowups = _isCampaignListingFollowupsView
+                  ? syncResult.allClients
+                  : _scopeCampaignFollowups(syncResult.allClients, followupToReqMap);
               final distinctSalespersons = syncResult.distinctSalespersons;
 
               List<DashboardFollowup> selectedList;
@@ -14810,7 +15629,8 @@ _recomputeFilteredRequirements();
               }
 
               final activeTabQuery = _getTabSearchQuery(_selectedFollowupSubTab);
-              final useServerMatches = activeTabQuery.isNotEmpty &&
+              final useServerMatches = !_isCampaignListingFollowupsView &&
+                  activeTabQuery.isNotEmpty &&
                   _tabServerMatchQuery == activeTabQuery &&
                   _tabServerMatchIds != null;
               final filtered = useServerMatches
@@ -14856,23 +15676,10 @@ _recomputeFilteredRequirements();
                 });
               }
 
-              // Each lead-type badge matches the actual count in its respective All Client Leads tab.
-              int campaignFollowupTotal(String leadType) {
-                if (leadType == 'Property Listing') {
-                  final tabs = _listingFollowupTabs();
-                  return tabs['AllClients']?.length ?? 0;
-                }
-                return _scopeCampaignFollowups(
-                  syncResult.allClients,
-                  followupToReqMap,
-                  leadType: 'Requirement',
-                ).length;
-              }
-
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  campaignLeadTypeTabs(campaignFollowupTotal('Requirement')),
+                  campaignLeadTypeTabs(),
                   const SizedBox(height: CRMSpacing.m),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -15138,7 +15945,7 @@ _recomputeFilteredRequirements();
                     )
                   else if (isMobile)
                     Column(
-                      children: pageItems.map((f) => _buildMobileFollowupCard(f, reqsList)).toList(),
+                      children: pageItems.map((f) => _buildMobileFollowupCard(f, reqsList, followupToReqMap: followupToReqMap)).toList(),
                     )
                   else
                     CRMDataTable(
@@ -15191,7 +15998,9 @@ _recomputeFilteredRequirements();
                             : f.followupDate;
 
                         String configText = 'General Requirement';
-                        if (reqModel != null) {
+                        if (_isCampaignListingFollowupsView && f.propertyTitle != null && f.propertyTitle!.isNotEmpty) {
+                          configText = f.propertyTitle!;
+                        } else if (reqModel != null) {
                           final config = (reqModel.configurationName ?? '').trim();
                           final pType = (reqModel.propertyTypeName.isNotEmpty
                                   ? reqModel.propertyTypeName
@@ -15218,9 +16027,11 @@ _recomputeFilteredRequirements();
                             : '';
                         final areasText = reqModel?.displayAreasText ?? 'All Areas';
 
-                        final tooltipMsg = reqModel != null
-                            ? 'Client: ${f.clientName}\nRequirement: $configText\nBudget: $budgetText\nAreas: $areasText'
-                            : 'Client: ${f.clientName}\nMobile: ${f.mobile}';
+                        final tooltipMsg = _isCampaignListingFollowupsView
+                            ? 'Client: ${f.clientName}\nProperty: $configText\nMobile: ${f.mobile}'
+                            : (reqModel != null
+                                ? 'Client: ${f.clientName}\nRequirement: $configText\nBudget: $budgetText\nAreas: $areasText'
+                                : 'Client: ${f.clientName}\nMobile: ${f.mobile}');
 
                         String addedByName = 'N/A';
                         if (f.salespersonName != null && f.salespersonName!.trim().isNotEmpty && f.salespersonName != 'System' && f.salespersonName != 'Unassigned') {
@@ -15279,7 +16090,9 @@ _recomputeFilteredRequirements();
                                   children: [
                                     GestureDetector(
                                       onTap: () {
-                                        if (reqModel != null) {
+                                        if (_isCampaignListingFollowupsView) {
+                                          _showListingFollowupHistory(f.requirementId ?? f.id, f.clientName);
+                                        } else if (reqModel != null) {
                                           if (_selectedFollowupSubTab == 'AllClients') {
                                             _openFollowupStepper(reqModel, reqModel.status ?? 'Re-Followup', initialStep: 2);
                                           } else {
@@ -17431,8 +18244,12 @@ _recomputeFilteredRequirements();
             }
           }
           _salesUpdatingStatusLeads.remove(leadId);
+          _lastComputedFilterKey = null;
+          _refreshFollowupsFuture(force: true);
         });
-        unawaited(_fetchListingFollowups());
+        _recomputeFilteredRequirements(notify: true);
+        unawaited(_fetchListingFollowups(force: true));
+        unawaited(_fetchSalesPropertyListingLeads());
         IntegrationService.leadEvents.add({
           'type': 'STATUS_UPDATED',
           'leadId': leadId,

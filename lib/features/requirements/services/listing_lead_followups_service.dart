@@ -22,6 +22,7 @@ class ListingLeadFollowup {
   final String? propertyType;
   final String? propertyLocation;
   final String? campaignName;
+  final String? listingType;
   final bool isToday;
   final bool isDue;
   final bool isFuture;
@@ -46,6 +47,7 @@ class ListingLeadFollowup {
     this.propertyType,
     this.propertyLocation,
     this.campaignName,
+    this.listingType,
     this.isToday = false,
     this.isDue = false,
     this.isFuture = false,
@@ -80,6 +82,7 @@ class ListingLeadFollowup {
         propertyType: _text(json['property_type']),
         propertyLocation: _text(json['property_location']),
         campaignName: _text(json['campaign_name']),
+        listingType: _text(json['listing_type_name'] ?? json['listing_type'] ?? json['listing_mode']),
         isToday: json['is_today'] == true,
         isDue: json['is_due'] == true,
         isFuture: json['is_future'] == true,

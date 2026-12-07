@@ -741,7 +741,6 @@ class FollowupSyncEngine {
             parsed.day == customDateFilter.day;
       }
 
-      today = today.where(matchesDate).toList();
       future = future.where(matchesDate).toList();
       allClients = allClients.where(matchesDate).toList();
     }

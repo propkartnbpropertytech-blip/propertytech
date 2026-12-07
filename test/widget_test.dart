@@ -25,8 +25,8 @@ void main() {
     PackageInfo.setMockInitialValues(
       appName: 'PropKart',
       packageName: 'com.propkart.app',
-      version: '1.1.6',
-      buildNumber: '8',
+      version: '1.1.7',
+      buildNumber: '9',
       buildSignature: '',
     );
     SharedPreferences.setMockInitialValues({});

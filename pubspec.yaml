@@ -1,7 +1,7 @@
 name: propkart
 description: "PropKart — The Future of Property Management."
 publish_to: 'none'
-version: 1.1.6+8
+version: 1.1.7+9
 
 environment:
   sdk: ^3.11.1
@@ -51,6 +51,11 @@ dependencies:
   pinput: ^6.0.2
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
+  inapp_browser: 1.0.2
+
+dependency_overrides:
+  inapp_browser:
+    path: packages/inapp_browser
 
 
 dev_dependencies:

@@ -51,7 +51,6 @@ import '../../requirements/screens/requirements_screen.dart';
 import '../../integration/services/integration_service.dart';
 import '../widgets/pipeline_funnel_bar.dart';
 import '../widgets/pipeline_stage_drilldown_dialog.dart';
-import '../widgets/floating_mascot_chatbot_button.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -532,17 +531,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  return Stack(
-      fit: StackFit.expand,
-      children: [
-        dashboardView,
-        const Positioned(
-          bottom: 16,
-          right: 12,
-          child: FloatingMascotChatbotButton(),
-        ),
-      ],
-    );
+    return dashboardView;
   }
 
   List<_DisplayProperty> _getAllDisplayProperties(DashboardData data) {

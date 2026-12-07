@@ -15,6 +15,7 @@ import '../../requirements/screens/add_edit_requirement_screen.dart';
 import '../../integration/services/integration_service.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../../core/theme/theme_manager.dart';
+import '../../dashboard/widgets/mobile_mascot_chatbot_button.dart';
 import 'mobile_nav_config.dart';
 
 /// Existing badge counts made available to routed mobile pages (e.g. More)
@@ -211,9 +212,16 @@ class _MobileAppShellState extends State<MobileAppShell> {
             child: MobileShellBadges(
               unreadNotifications: widget.unreadNotifications,
               unreadMessages: unreadMessages,
-              child: Padding(
-                padding: EdgeInsets.only(bottom: clearance),
-                child: widget.child,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(bottom: clearance),
+                    child: widget.child,
+                  ),
+                  if (!keyboardOpen)
+                    MobileMascotChatbotButton(bottomClearance: clearance),
+                ],
               ),
             ),
           ),

@@ -11,6 +11,9 @@ class RoakbotDialog extends StatelessWidget {
       builder: (ctx) => const Dialog(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        shadowColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(side: BorderSide.none),
         insetPadding: EdgeInsets.all(16),
         child: RoakbotDialog(),
       ),

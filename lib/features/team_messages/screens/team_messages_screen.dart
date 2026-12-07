@@ -2423,6 +2423,7 @@ class _TeamMessagesScreenState extends State<TeamMessagesScreen>
 
     showDialog(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final liveTheme = _getActiveTheme(targetUserId, CRMColors.primary);
@@ -2430,75 +2431,93 @@ class _TeamMessagesScreenState extends State<TeamMessagesScreen>
           final colorThemes = _chatThemes.where((t) => t.category == 'color').toList();
           final designThemes = _chatThemes.where((t) => t.category == 'design').toList();
 
-          final isMobile = MediaQuery.of(ctx).size.width < 600;
+          final screenWidth = MediaQuery.of(ctx).size.width;
+          final isMobile = screenWidth < 600;
+          final dialogWidth = isMobile ? (screenWidth - 32).clamp(280.0, 540.0) : 620.0;
+          final contentWidth = dialogWidth - (isMobile ? 32 : 48);
 
-          return AlertDialog(
+          final colorCardWidth = isMobile
+              ? (contentWidth >= 330
+                  ? ((contentWidth - 20) / 3).floorToDouble()
+                  : ((contentWidth - 10) / 2).floorToDouble())
+              : 104.0;
+          final designCardWidth = isMobile
+              ? (contentWidth >= 260
+                  ? ((contentWidth - 12) / 2).floorToDouble()
+                  : contentWidth)
+              : 130.0;
+
+          return Dialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
             insetPadding: EdgeInsets.symmetric(
               horizontal: isMobile ? 16 : 40,
               vertical: 24,
             ),
-            titlePadding: EdgeInsets.fromLTRB(
-              isMobile ? 16 : 24,
-              isMobile ? 16 : 24,
-              isMobile ? 16 : 24,
-              8,
-            ),
-            contentPadding: EdgeInsets.fromLTRB(
-              isMobile ? 16 : 24,
-              12,
-              isMobile ? 16 : 24,
-              16,
-            ),
-            title: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: liveTheme.primaryAccent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(Icons.palette_rounded, color: liveTheme.primaryAccent, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Chat Theme ($targetUserName)',
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                      ),
-                      if (myRole.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          'Personalized for ${myRole[0].toUpperCase()}${myRole.substring(1)} Account',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: liveTheme.primaryAccent,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            content: ConstrainedBox(
+            child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: 720,
-                maxHeight: (MediaQuery.of(ctx).size.height * 0.8).clamp(350.0, 540.0),
+                maxWidth: 620,
+                maxHeight: (MediaQuery.of(ctx).size.height * 0.85).clamp(380.0, 580.0),
               ),
-              child: SingleChildScrollView(
+              child: Padding(
+                padding: EdgeInsets.all(isMobile ? 16 : 24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: liveTheme.primaryAccent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(Icons.palette_rounded, color: liveTheme.primaryAccent, size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Chat Theme ($targetUserName)',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                ),
+                              ),
+                              if (myRole.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Personalized for ${myRole[0].toUpperCase()}${myRole.substring(1)} Account',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: liveTheme.primaryAccent,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          tooltip: 'Close',
+                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     Text(
                       'Choose a visual theme for your chat with $targetUserName (applies to your account only):',
-                      style: const TextStyle(fontSize: 12.5, color: Colors.grey),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                      ),
                     ),
                     const SizedBox(height: 14),
 
@@ -2553,7 +2572,7 @@ class _TeamMessagesScreenState extends State<TeamMessagesScreen>
                                     const SizedBox(width: 6),
                                     Flexible(
                                       child: Text(
-                                        'Color Themes (${colorThemes.length})',
+                                        'Color Themes ()',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -2610,7 +2629,7 @@ class _TeamMessagesScreenState extends State<TeamMessagesScreen>
                                     const SizedBox(width: 6),
                                     Flexible(
                                       child: Text(
-                                        'Design Themes (${designThemes.length})',
+                                        'Design Themes ()',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -2633,202 +2652,187 @@ class _TeamMessagesScreenState extends State<TeamMessagesScreen>
                     const SizedBox(height: 16),
 
                     // ── Folder Content: Color Themes vs Design Themes ─────────
-                    if (selectedFolder == 'color') ...[
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final isNarrow = constraints.maxWidth < 450;
-                          final cardWidth = isNarrow
-                              ? (constraints.maxWidth >= 330
-                                  ? ((constraints.maxWidth - 20) / 3).floorToDouble()
-                                  : ((constraints.maxWidth - 10) / 2).floorToDouble())
-                              : 108.0;
-                          return Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: colorThemes.map((w) {
-                              final isSelected = currentTheme == w.id;
-                              final color = w.badgeColor;
-                              return InkWell(
-                                onTap: () async {
-                                  setDialogState(() {
-                                    currentTheme = w.id;
-                                  });
-                                  await _saveUserWallpaper(targetUserId, w.id);
-                                  if (ctx.mounted) {
-                                    Navigator.of(ctx).pop();
-                                  }
-                                },
-                                borderRadius: BorderRadius.circular(12),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  width: cardWidth,
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? color.withValues(alpha: 0.18)
-                                        : color.withValues(alpha: 0.08),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: selectedFolder == 'color'
+                            ? Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                children: colorThemes.map((w) {
+                                  final isSelected = currentTheme == w.id;
+                                  final color = w.badgeColor;
+                                  return InkWell(
+                                    onTap: () async {
+                                      setDialogState(() {
+                                        currentTheme = w.id;
+                                      });
+                                      await _saveUserWallpaper(targetUserId, w.id);
+                                      if (ctx.mounted) {
+                                        Navigator.of(ctx).pop();
+                                      }
+                                    },
                                     borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: isSelected ? color : color.withValues(alpha: 0.25),
-                                      width: isSelected ? 2.5 : 1,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 16,
-                                        backgroundColor: color,
-                                        child: isSelected
-                                            ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
-                                            : null,
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        w.name,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                          color: color,
+                                    child: AnimatedContainer(
+                                      duration: const Duration(milliseconds: 200),
+                                      width: colorCardWidth,
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? color.withValues(alpha: 0.18)
+                                            : color.withValues(alpha: 0.08),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: isSelected ? color : color.withValues(alpha: 0.25),
+                                          width: isSelected ? 2.5 : 1,
                                         ),
-                                        textAlign: TextAlign.center,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          );
-                        },
-                      ),
-                    ] else ...[
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final isNarrow = constraints.maxWidth < 450;
-                          final cardWidth = isNarrow
-                              ? (constraints.maxWidth >= 260
-                                  ? ((constraints.maxWidth - 12) / 2).floorToDouble()
-                                  : constraints.maxWidth)
-                              : 138.0;
-                          return Wrap(
-                            spacing: 12,
-                            runSpacing: 12,
-                            children: designThemes.map((w) {
-                              final isSelected = currentTheme == w.id;
-                              return InkWell(
-                                onTap: () async {
-                                  setDialogState(() {
-                                    currentTheme = w.id;
-                                  });
-                                  await _saveUserWallpaper(targetUserId, w.id);
-                                  if (ctx.mounted) {
-                                    Navigator.of(ctx).pop();
-                                  }
-                                },
-                                borderRadius: BorderRadius.circular(12),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  width: cardWidth,
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? w.primaryAccent.withValues(alpha: 0.14)
-                                        : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC)),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? w.primaryAccent
-                                          : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-                                      width: isSelected ? 2.5 : 1,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 1),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Container(
-                                          height: 62,
-                                          width: double.infinity,
-                                          decoration: BoxDecoration(
-                                            gradient: LinearGradient(
-                                              colors: isDark ? w.darkGradient : w.lightGradient,
-                                              begin: Alignment.topCenter,
-                                              end: Alignment.bottomCenter,
+                                      child: Column(
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 16,
+                                            backgroundColor: color,
+                                            child: isSelected
+                                                ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                                                : null,
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            w.name,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                              color: color,
                                             ),
+                                            textAlign: TextAlign.center,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
-                                          child: Stack(
-                                            children: [
-                                              if (w.patternType != null)
-                                                Positioned.fill(
-                                                  child: CustomPaint(
-                                                    painter: _ChatDesignPainter(
-                                                      patternType: w.patternType!,
-                                                      isDark: isDark,
-                                                    ),
-                                                  ),
-                                                ),
-                                              if (isSelected)
-                                                Center(
-                                                  child: Container(
-                                                    padding: const EdgeInsets.all(4),
-                                                    decoration: BoxDecoration(
-                                                      color: w.primaryAccent,
-                                                      shape: BoxShape.circle,
-                                                      boxShadow: const [
-                                                        BoxShadow(color: Colors.black38, blurRadius: 4),
-                                                      ],
-                                                    ),
-                                                    child: const Icon(Icons.check_rounded, size: 14, color: Colors.white),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
+                                        ],
                                       ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        w.name,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                                    ),
+                                  );
+                                }).toList(),
+                              )
+                            : Wrap(
+                                spacing: 12,
+                                runSpacing: 12,
+                                children: designThemes.map((w) {
+                                  final isSelected = currentTheme == w.id;
+                                  return InkWell(
+                                    onTap: () async {
+                                      setDialogState(() {
+                                        currentTheme = w.id;
+                                      });
+                                      await _saveUserWallpaper(targetUserId, w.id);
+                                      if (ctx.mounted) {
+                                        Navigator.of(ctx).pop();
+                                      }
+                                    },
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: AnimatedContainer(
+                                      duration: const Duration(milliseconds: 200),
+                                      width: designCardWidth,
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? w.primaryAccent.withValues(alpha: 0.14)
+                                            : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC)),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
                                           color: isSelected
                                               ? w.primaryAccent
-                                              : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                                              : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                                          width: isSelected ? 2.5 : 1,
                                         ),
-                                        textAlign: TextAlign.center,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 1),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          );
-                        },
+                                      child: Column(
+                                        children: [
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: Container(
+                                              height: 62,
+                                              width: double.infinity,
+                                              decoration: BoxDecoration(
+                                                gradient: LinearGradient(
+                                                  colors: isDark ? w.darkGradient : w.lightGradient,
+                                                  begin: Alignment.topCenter,
+                                                  end: Alignment.bottomCenter,
+                                                ),
+                                              ),
+                                              child: Stack(
+                                                children: [
+                                                  if (w.patternType != null)
+                                                    Positioned.fill(
+                                                      child: CustomPaint(
+                                                        painter: _ChatDesignPainter(
+                                                          patternType: w.patternType!,
+                                                          isDark: isDark,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  if (isSelected)
+                                                    Center(
+                                                      child: Container(
+                                                        padding: const EdgeInsets.all(4),
+                                                        decoration: BoxDecoration(
+                                                          color: w.primaryAccent,
+                                                          shape: BoxShape.circle,
+                                                          boxShadow: const [
+                                                            BoxShadow(color: Colors.black38, blurRadius: 4),
+                                                          ],
+                                                        ),
+                                                        child: const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            w.name,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                                              color: isSelected
+                                                  ? w.primaryAccent
+                                                  : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                                            ),
+                                            textAlign: TextAlign.center,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
                       ),
-                    ],
+                    ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: const Text('Close'),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Close'),
-              ),
-            ],
           );
         },
       ),
     );
   }
+
 }
