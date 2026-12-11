@@ -2202,16 +2202,11 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
     final areaField = Row(
       children: [
         Expanded(
-          child: DropdownButtonFormField<String>(
-            isExpanded: true,
-            value: _filteredAreas.any((a) => a.id == _selectedArea) ? _selectedArea : null,
-            decoration: InputDecoration(
-              labelText: 'Area *',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(CRMBorderRadius.s)),
-            ),
-            items: _filteredAreas.map((a) => DropdownMenuItem(value: a.id, child: Text(a.name))).toList(),
-            validator: (v) => _requiredForAdd('Area', v),
+          child: _AreaSearchDropdown(
+            areas: _filteredAreas,
+            selectedId: _filteredAreas.any((a) => a.id == _selectedArea) ? _selectedArea : null,
             onChanged: (v) => setState(() => _selectedArea = v),
+            validator: (v) => _requiredForAdd('Area', v),
           ),
         ),
         IconButton(
@@ -4036,5 +4031,156 @@ class _AddEditPropertyScreenState extends State<AddEditPropertyScreen> {
   int _getWordCount(String text) {
     if (text.trim().isEmpty) return 0;
     return text.trim().split(RegExp(r'\s+')).length;
+  }
+}
+
+/// Area picker for the property location step. Same outlined field as before,
+/// with typing that filters the area list.
+class _AreaSearchDropdown extends StatefulWidget {
+  final List<AreaLookup> areas;
+  final String? selectedId;
+  final ValueChanged<String?> onChanged;
+  final String? Function(String?) validator;
+
+  const _AreaSearchDropdown({
+    required this.areas,
+    required this.selectedId,
+    required this.onChanged,
+    required this.validator,
+  });
+
+  @override
+  State<_AreaSearchDropdown> createState() => _AreaSearchDropdownState();
+}
+
+class _AreaSearchDropdownState extends State<_AreaSearchDropdown> {
+  final TextEditingController _textController = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AreaSearchDropdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final selectionChanged = oldWidget.selectedId != widget.selectedId;
+    if (_focusNode.hasFocus && !selectionChanged) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_focusNode.hasFocus && !selectionChanged) return;
+      _syncText();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocus);
+    _focusNode.dispose();
+    _textController.dispose();
+    super.dispose();
+  }
+
+  String _selectedName() {
+    for (final area in widget.areas) {
+      if (area.id == widget.selectedId) return area.name;
+    }
+    return '';
+  }
+
+  void _syncText() {
+    final label = _selectedName();
+    if (_textController.text == label) return;
+    _textController.value = TextEditingValue(
+      text: label,
+      selection: TextSelection.collapsed(offset: label.length),
+    );
+  }
+
+  void _onFocus() {
+    if (!mounted) return;
+    if (_focusNode.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_focusNode.hasFocus) return;
+        final text = _textController.text;
+        if (text.isEmpty) return;
+        _textController.selection = TextSelection(baseOffset: 0, extentOffset: text.length);
+      });
+      return;
+    }
+    _syncText();
+  }
+
+  List<DropdownMenuEntry<String>> _entries() {
+    return widget.areas
+        .map((area) => DropdownMenuEntry<String>(value: area.id, label: area.name))
+        .toList();
+  }
+
+  List<DropdownMenuEntry<String>> _filterEntries(List<DropdownMenuEntry<String>> _, String filter) {
+    final all = _entries();
+    final query = filter.trim().toLowerCase();
+    final selectedName = _selectedName().toLowerCase();
+    if (query.isEmpty || query == selectedName) return all;
+    final matches = all.where((entry) => entry.label.toLowerCase().contains(query)).toList();
+    if (matches.isEmpty) {
+      return const [
+        DropdownMenuEntry<String>(value: '', label: 'No matching areas', enabled: false),
+      ];
+    }
+    return matches;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedId = widget.areas.any((area) => area.id == widget.selectedId) ? widget.selectedId : null;
+    return FormField<String>(
+      initialValue: selectedId,
+      validator: (_) => widget.validator(widget.selectedId),
+      builder: (field) {
+        return DropdownMenu<String>(
+          controller: _textController,
+          focusNode: _focusNode,
+          expandedInsets: EdgeInsets.zero,
+          enableFilter: true,
+          enableSearch: true,
+          requestFocusOnTap: true,
+          initialSelection: selectedId,
+          menuHeight: 320,
+          dropdownMenuEntries: _entries(),
+          filterCallback: _filterEntries,
+          onSelected: (value) {
+            if (value == null || value.isEmpty) return;
+            field.didChange(value);
+            widget.onChanged(value);
+          },
+          decorationBuilder: (context, menuController) {
+            return InputDecoration(
+              labelText: 'Area *',
+              hintText: 'Search area',
+              errorText: field.errorText,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(CRMBorderRadius.s)),
+              suffixIcon: IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: Icon(menuController.isOpen ? Icons.arrow_drop_up : Icons.arrow_drop_down),
+                onPressed: () {
+                  if (menuController.isOpen) {
+                    menuController.close();
+                    return;
+                  }
+                  _focusNode.requestFocus();
+                  menuController.open();
+                },
+              ),
+              suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            );
+          },
+        );
+      },
+    );
   }
 }
